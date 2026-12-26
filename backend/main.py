@@ -1,3 +1,5 @@
+import os
+
 import joblib
 import numpy as np
 import psycopg2
@@ -16,10 +18,10 @@ model_ids = bm25_model.get("indexes") or [
 
 def get_db():
     return psycopg2.connect(
-        host="127.0.0.1",
-        dbname="mcnews",
-        user="postgres",
-        password="postgres",
+        host=os.getenv("DB_HOST", "127.0.0.1"),
+        dbname=os.getenv("DB_NAME", "mcnews"),
+        user=os.getenv("DB_USER", "postgres"),
+        password=os.getenv("DB_PASSWORD", "postgres"),
     )
 
 
