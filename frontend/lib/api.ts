@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { PLACEHOLDER_LEAD } from "./placeholders";
-import type { CardArticle } from "./types";
+import type { CardArticle, SearchArticle } from "./types";
 
 const API_URL = process.env.API_URL ?? "http://localhost:8000";
 
@@ -60,7 +60,7 @@ type ClustersResponse = {
 
 export type SearchResult = {
   total: number;
-  articles: CardArticle[];
+  articles: SearchArticle[];
 };
 
 export type ArticleDetailView = {
@@ -148,7 +148,15 @@ export async function searchArticles(q: string, page = 1, pageSize = 10): Promis
   });
   const data = await getJson<SearchResponse>(`/search?${params.toString()}`);
   if (!data) return { total: 0, articles: [] };
-  return { total: data.total, articles: data.result.map(toCard) };
+  const start = (page - 1) * pageSize;
+  return {
+    total: data.total,
+    articles: data.result.map((row, index) => ({
+      ...toCard(row),
+      score: Number(row.score),
+      rank: start + index + 1,
+    })),
+  };
 }
 
 export async function getClusters(): Promise<Cluster[]> {

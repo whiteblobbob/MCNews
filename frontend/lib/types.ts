@@ -6,3 +6,8 @@ export type CardArticle = {
   excerpt: string;
   date: string;
 };
+
+export type SearchArticle = CardArticle & {
+  score: number;
+  rank: number;
+};
