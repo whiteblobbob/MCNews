@@ -3,17 +3,17 @@ import os
 import joblib
 import numpy as np
 import psycopg2
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from psycopg2.extras import RealDictCursor
+
+load_dotenv()
 
 app = FastAPI()
 
 # load model bm25
-bm25_model = dict(joblib.load("model/bm25_model.joblib"))
-# old model files only have "urls"; derive the id (slug) from each url
-model_ids = bm25_model.get("indexes") or [
-    url.rsplit("/", 1)[-1] for url in bm25_model["urls"]
-]
+bm25_model = dict(joblib.load("models/bm25_model.joblib"))
+model_ids = bm25_model.get("indexes")
 
 
 def get_db():
