@@ -39,6 +39,14 @@ type LatestResponse = {
   result: ArticleRow[];
 };
 
+type PaginatedArticlesResponse = {
+  success: boolean;
+  page: number;
+  page_size: number;
+  total: number;
+  result: ArticleRow[];
+};
+
 type ArticleResponse = {
   success: boolean;
   result: {
@@ -61,6 +69,11 @@ type ClustersResponse = {
 export type SearchResult = {
   total: number;
   articles: SearchArticle[];
+};
+
+export type PaginatedArticles = {
+  total: number;
+  articles: CardArticle[];
 };
 
 export type ArticleDetailView = {
@@ -164,13 +177,36 @@ export async function getClusters(): Promise<Cluster[]> {
   return data?.result ?? [];
 }
 
-export async function getClusterArticles(clusterIds: number[]): Promise<CardArticle[]> {
-  const responses = await Promise.all(
-    clusterIds.map((id) => getJson<LatestResponse>(`/clusters/${id}/articles`)),
+export async function getArticles(page = 1, pageSize = 10): Promise<PaginatedArticles> {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  const data = await getJson<PaginatedArticlesResponse>(`/articles?${params.toString()}`);
+  if (!data) return { total: 0, articles: [] };
+  return {
+    total: data.total,
+    articles: data.result.map(toCard),
+  };
+}
+
+export async function getClusterArticles(
+  clusterId: number,
+  page = 1,
+  pageSize = 10,
+): Promise<PaginatedArticles> {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  const data = await getJson<PaginatedArticlesResponse>(
+    `/clusters/${clusterId}/articles?${params.toString()}`,
   );
-  return responses
-    .flatMap((data) => data?.result?.map(toCard) ?? [])
-    .sort((a, b) => b.date.localeCompare(a.date));
+  if (!data) return { total: 0, articles: [] };
+  return {
+    total: data.total,
+    articles: data.result.map(toCard),
+  };
 }
 
 const ENTITIES: Record<string, string> = {

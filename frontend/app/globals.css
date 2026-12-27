@@ -100,6 +100,26 @@
     @apply border-brand bg-brand shadow-chip hover:border-brand;
   }
 
+  .pagination {
+    @apply flex flex-wrap items-center justify-center gap-2;
+  }
+
+  .pagination__link {
+    @apply inline-flex h-9 min-w-9 items-center justify-center rounded-md border border-line-strong bg-surface px-3 text-sm leading-pixel text-white transition-colors hover:border-muted;
+  }
+
+  .pagination__link--active {
+    @apply border-brand bg-brand shadow-chip hover:border-brand;
+  }
+
+  .pagination__link--disabled {
+    @apply pointer-events-none opacity-40;
+  }
+
+  .pagination__ellipsis {
+    @apply px-1 text-sm leading-pixel text-muted;
+  }
+
   .news-card {
     @apply flex flex-col overflow-hidden rounded-lg border border-line bg-surface transition-colors hover:border-line-strong;
   }

@@ -100,6 +100,42 @@ async def search(
     }
 
 
+@app.get("/articles")
+async def get_articles(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1),
+):
+    page_size = min(page_size, 10)
+    offset = (page - 1) * page_size
+    conn = get_db()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("SELECT COUNT(*) AS total FROM articles")
+            total = cur.fetchone()["total"]
+            cur.execute(
+                """
+                SELECT a.id, a.url, a.thumbnail_url, a.title, a.subheadline, a.content,
+                       a.created_at, a.cluster_id, c.name AS cluster_name
+                FROM articles a
+                LEFT JOIN clusters c ON c.id = a.cluster_id
+                ORDER BY a.created_at DESC, a.id ASC
+                LIMIT %s OFFSET %s
+                """,
+                (page_size, offset),
+            )
+            result = cur.fetchall()
+    finally:
+        conn.close()
+
+    return {
+        "success": True,
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "result": result,
+    }
+
+
 @app.get("/articles/{id}")
 async def get_article_html(id: str):
     conn = get_db()
@@ -137,10 +173,21 @@ async def get_clusters():
 
 
 @app.get("/clusters/{cluster_id}/articles")
-async def get_cluster_articles(cluster_id: int):
+async def get_cluster_articles(
+    cluster_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1),
+):
+    page_size = min(page_size, 10)
+    offset = (page - 1) * page_size
     conn = get_db()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "SELECT COUNT(*) AS total FROM articles WHERE cluster_id = %s",
+                (cluster_id,),
+            )
+            total = cur.fetchone()["total"]
             cur.execute(
                 """
                 SELECT a.id, a.url, a.thumbnail_url, a.title, a.subheadline, a.content,
@@ -149,9 +196,18 @@ async def get_cluster_articles(cluster_id: int):
                 LEFT JOIN clusters c ON c.id = a.cluster_id
                 WHERE a.cluster_id = %s
                 ORDER BY a.created_at DESC, a.id ASC
+                LIMIT %s OFFSET %s
                 """,
-                (cluster_id,),
+                (cluster_id, page_size, offset),
             )
-            return {"success": True, "result": cur.fetchall()}
+            result = cur.fetchall()
     finally:
         conn.close()
+
+    return {
+        "success": True,
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "result": result,
+    }

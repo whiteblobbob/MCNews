@@ -1,60 +1,61 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import NewsCard from "@/components/NewsCard";
-import { getClusterArticles, getClusters, OTHERS_LABEL } from "@/lib/api";
+import Pagination from "@/components/Pagination";
+import { getArticles, getClusterArticles, getClusters, OTHERS_LABEL } from "@/lib/api";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
+const PAGE_SIZE = 6;
+
+function parsePage(value: string | string[] | undefined): number {
+  const page = typeof value === "string" ? Number(value) : 1;
+  return Number.isInteger(page) && page > 0 ? page : 1;
+}
+
 async function NewsContent({ searchParams }: { searchParams: SearchParams }) {
-  const { cluster } = await searchParams;
-  const selected = (typeof cluster === "string" ? cluster.trim() : "").toLowerCase();
+  const { cluster: clusterParam, page: pageParam } = await searchParams;
+  const cluster = typeof clusterParam === "string" ? clusterParam.trim() : "";
+  const selectedId = cluster === "" ? null : Number(cluster);
   const clusters = await getClusters();
 
-  const named = new Map<string, { name: string; ids: number[] }>();
-  const unnamedIds: number[] = [];
-  for (const item of clusters) {
-    const name = item.name?.trim();
-    if (!name) {
-      unnamedIds.push(item.id);
-      continue;
-    }
-    const key = name.toLowerCase();
-    const group = named.get(key);
-    if (group) group.ids.push(item.id);
-    else named.set(key, { name, ids: [item.id] });
-  }
-
   const chips = [
-    { label: "All", href: "/news", active: selected === "" },
-    ...Array.from(named.entries()).map(([key, group]) => ({
-      label: group.name,
-      href: `/news?cluster=${encodeURIComponent(group.name)}`,
-      active: selected === key,
+    { label: "All", href: "/news", active: selectedId === null },
+    ...clusters.map((item) => ({
+      label: item.name?.trim() || OTHERS_LABEL,
+      href: `/news?cluster=${item.id}`,
+      active: selectedId === item.id,
     })),
-    ...(unnamedIds.length > 0
-      ? [
-          {
-            label: OTHERS_LABEL,
-            href: `/news?cluster=${OTHERS_LABEL}`,
-            active: selected === OTHERS_LABEL,
-          },
-        ]
-      : []),
   ];
 
-  let clusterIds: number[];
-  if (!selected) clusterIds = clusters.map((item) => item.id);
-  else if (selected === OTHERS_LABEL) clusterIds = unnamedIds;
-  else clusterIds = named.get(selected)?.ids ?? [];
+  const fetchArticles = (targetPage: number) =>
+    selectedId === null
+      ? getArticles(targetPage, PAGE_SIZE)
+      : getClusterArticles(selectedId, targetPage, PAGE_SIZE);
 
-  const articles = await getClusterArticles(clusterIds);
+  let page = parsePage(pageParam);
+  let result = await fetchArticles(page);
+  const totalPages = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
+  if (result.total > 0 && page > totalPages) {
+    page = totalPages;
+    result = await fetchArticles(page);
+  }
+  const { articles } = result;
+
+  const hrefForPage = (target: number) => {
+    const params = new URLSearchParams();
+    if (cluster) params.set("cluster", cluster);
+    if (target > 1) params.set("page", String(target));
+    const queryString = params.toString();
+    return queryString ? `/news?${queryString}` : "/news";
+  };
 
   return (
     <>
       <nav className="flex flex-wrap gap-2" aria-label="Filter news">
         {chips.map((chip) => (
           <Link
-            key={chip.label}
+            key={chip.href}
             href={chip.href}
             aria-current={chip.active ? "page" : undefined}
             className={`filter-chip${chip.active ? " filter-chip--active" : ""}`}
@@ -73,6 +74,8 @@ async function NewsContent({ searchParams }: { searchParams: SearchParams }) {
           ))}
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} hrefForPage={hrefForPage} />
     </>
   );
 }

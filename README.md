@@ -10,7 +10,7 @@ This repository is the implementation deliverable for the Information Retrieval 
 - Two offline retrieval models:
   - **BM25 Okapi** — default model served by the backend search API.
   - **TF-IDF + cosine similarity** — comparison model exported and evaluated offline.
-- Ground-truth evaluation notebook with 5 queries and relevant article slugs, reporting P@k and R@k for both models at `k = 1, 3, 5, 10`.
+- Ground-truth evaluation notebook with 5 queries and relevant article slugs, reporting P@k, R@k, MAP, and nDCG@k for both models at `k = 1, 3, 5, 10`.
 - Topic clustering of articles with K-Means (TF-IDF features).
 - News browsing and cluster filtering.
 - Article detail pages with parsed HTML content and estimated reading time.
@@ -27,6 +27,41 @@ PostgreSQL (articles, clusters)
                     v
           Next.js frontend      -> Home, Search Results, News, Article Detail
 ```
+
+## Main system flow
+
+The system moves from raw news collection to a live search application in these stages:
+
+1. **Scraping / collecting articles**  
+   Minecraft news pages are scraped into article records: slug `id`, URL, thumbnail, title, subheadline, plain-text `content` (used for retrieval), `html_content` (used for article detail), and `created_at`. In the current repository `backend/notebooks/scraper.ipynb` is still an empty placeholder; the existing 503 articles were already loaded into the database. A working scraper should insert new rows into PostgreSQL `articles`.
+
+2. **Database preparation**  
+   PostgreSQL must contain the `articles` and `clusters` tables. Database connection settings are placed in `backend/.env` (`DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`). Schema migration/seed scripts are not yet automated in the repository.
+
+3. **Clustering and index/model building**  
+   With articles in the database, run the notebooks from `backend/notebooks/`:
+   - `clustering.ipynb` reads article content, builds TF-IDF features, runs K-Means, inserts clusters into `clusters`, and updates `articles.cluster_id`.
+   - `bm25.ipynb` reads `id, content` from `articles`, tokenizes with the TF-IDF analyzer, builds `BM25Okapi`, and exports `backend/models/bm25_model.joblib`.
+   - `tfidf.ipynb` builds the TF-IDF matrix and exports `backend/models/tfidf_model.joblib` for cosine-similarity evaluation.
+   
+   Re-run these notebooks whenever the article dataset changes.
+
+4. **Offline evaluation**  
+   Run `backend/tests/metric_evaluation.ipynb` from `backend/tests/`. It loads both exported models, ranks documents for the query set, and reports P@k, R@k, MAP, and nDCG@k for BM25 and TF-IDF.
+
+5. **Backend goes live**  
+   Start FastAPI from `backend/` with `uvicorn src.main:app --reload`. On startup `src/main.py` loads `models/bm25_model.joblib`; PostgreSQL connections are opened per request. The API serves `/search`, latest articles, clusters, and article detail on `http://localhost:8000`:
+   - `GET /search?q=...` tokenizes the query with the stored analyzer, scores all documents with BM25, filters out zero scores, sorts descending, applies `page`/`page_size`, fetches matching article rows from PostgreSQL, and returns JSON with `score`.
+   - Other endpoints read latest articles, cluster lists/cluster articles, or article HTML directly from PostgreSQL.
+
+6. **Frontend goes live**  
+   Start Next.js from `frontend/` with `npm run dev`. Next.js server components call the backend using `API_URL` (default `http://localhost:8000`). The app is available at `http://localhost:3000`:
+   - `/` shows the search bar and newest articles.
+   - Submitting a query navigates to `/search?q=...`, which calls the backend `/search` endpoint and renders ranked results.
+   - `/news` calls `/clusters` and `/clusters/{id}/articles` for cluster filtering.
+   - `/article/{id}` calls `/articles/{id}` and renders the article detail page.
+
+In short: **scrape articles → store in PostgreSQL → cluster + build/export models → evaluate models → run FastAPI → run Next.js frontend → user searches and reads ranked articles live.**
 
 ### Tech stack
 
@@ -87,9 +122,9 @@ Dataset preparation and database migration are not yet automated in the reposito
 
 `backend/tests/metric_evaluation.ipynb` evaluates both models on the same 5 queries and ground-truth relevance sets:
 
-- Metrics: **Precision@k** and **Recall@k**.
+- Metrics: **Precision@k**, **Recall@k**, **MAP**, and **nDCG@k**.
 - Cutoffs: `k = 1, 3, 5, 10`.
-- Output: per-query P@k/R@k values for each model and average per-model metrics.
+- Output: per-query P@k, R@k, nDCG@k, and AP values for each model, plus average per-model metrics including MAP.
 
 Open the notebook from `backend/tests/` and run all cells (the relative model paths `../models/...` require that working directory).
 
@@ -155,12 +190,11 @@ Open `http://localhost:3000`. The frontend defaults to calling the backend at `h
 3. Inspect ranked results on `/search`.
 4. Browse `/news` and filter by cluster.
 5. Open an article to view its detail page.
-6. Run `backend/tests/metric_evaluation.ipynb` to reproduce the P@k/R@k comparison.
+6. Run `backend/tests/metric_evaluation.ipynb` to reproduce the P@k/R@k/MAP/nDCG@k comparison.
 
 ## Current limitations
 
 - The search API serves **BM25 only**; TF-IDF/cosine is not selectable from the API or UI yet.
-- Only P@k and R@k are implemented; MAP and nDCG@k are not yet evaluated.
 - Search results do not show relevance scores in the UI, and the frontend only displays the first result page.
 - There is no automated pytest/API test suite yet beyond the notebook evaluation.
 - Scraping, schema migration, and dataset snapshot export still need to be implemented for fully one-command reproducibility.

@@ -52,6 +52,13 @@ class FakeCursor:
             self.rows = [dict(c) for c in sorted(self.db.clusters, key=lambda c: c["id"])]
             return
 
+        if query.startswith("SELECT COUNT(*) AS total FROM articles"):
+            articles = self.db.articles
+            if "WHERE cluster_id = %s" in query:
+                articles = [a for a in articles if a["cluster_id"] == params[0]]
+            self.rows = [{"total": len(articles)}]
+            return
+
         if "FROM articles a" not in query:
             raise AssertionError(f"Unexpected SQL: {query}")
 
@@ -84,13 +91,21 @@ class FakeCursor:
             cluster_id = params[0]
             matched = [r for r in rows if r["cluster_id"] == cluster_id]
             matched.sort(key=lambda r: (-r["created_at"].timestamp(), r["id"]))
+            if "LIMIT %s OFFSET %s" in query:
+                page_size, offset = params[1], params[2]
+                matched = matched[offset:offset + page_size]
             self.rows = matched
         elif "WHERE a.id = %s" in query:
             article_id = params[0]
             self.rows = [r for r in rows if r["id"] == article_id][:1]
         else:
             rows.sort(key=lambda r: (-r["created_at"].timestamp(), r["id"]))
-            self.rows = rows[:5] if "LIMIT 5" in query else rows
+            if "LIMIT 5" in query:
+                rows = rows[:5]
+            elif "LIMIT %s OFFSET %s" in query:
+                page_size, offset = params[0], params[1]
+                rows = rows[offset:offset + page_size]
+            self.rows = rows
 
     def fetchall(self):
         return list(self.rows)
@@ -199,6 +214,54 @@ class BackendApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["result"], [])
 
+    # GET /articles
+    def test_articles_returns_paginated_rows_with_metadata(self):
+        response = self.client.get("/articles", params={"page": 1, "page_size": 2})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["success"])
+        self.assertEqual(body["page"], 1)
+        self.assertEqual(body["page_size"], 2)
+        self.assertEqual(body["total"], 6)
+        self.assertEqual([r["id"] for r in body["result"]], ["a1", "a2"])
+        self.assertNotIn("html_content", body["result"][0])
+        self.assertEqual(body["result"][0]["cluster_name"], "Updates")
+
+    def test_articles_second_and_last_pages(self):
+        page2 = self.client.get("/articles", params={"page": 2, "page_size": 2}).json()
+        page3 = self.client.get("/articles", params={"page": 3, "page_size": 2}).json()
+        page4 = self.client.get("/articles", params={"page": 4, "page_size": 2}).json()
+
+        self.assertEqual([r["id"] for r in page2["result"]], ["a3", "a4"])
+        self.assertEqual([r["id"] for r in page3["result"]], ["a5", "a6"])
+        self.assertEqual(page4["result"], [])
+        self.assertEqual(page4["total"], 6)
+
+    def test_articles_page_size_capped_at_ten(self):
+        response = self.client.get("/articles", params={"page_size": 50})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["page_size"], 10)
+        self.assertEqual(len(body["result"]), 6)
+
+    def test_articles_validation_for_page_and_page_size(self):
+        for params in (
+            {"page": 0},
+            {"page": -1},
+            {"page": "abc"},
+            {"page_size": 0},
+            {"page_size": -5},
+            {"page_size": "abc"},
+        ):
+            with self.subTest(params=params):
+                self.assertEqual(self.client.get("/articles", params=params).status_code, 422)
+
+    def test_articles_empty_database(self):
+        self.db.articles = []
+        body = self.client.get("/articles").json()
+        self.assertEqual(body["total"], 0)
+        self.assertEqual(body["result"], [])
+
     # GET /clusters
     def test_clusters_sorted_by_id(self):
         response = self.client.get("/clusters")
@@ -220,17 +283,52 @@ class BackendApiTestCase(unittest.TestCase):
     def test_cluster_articles_sorted_and_include_cluster_fields(self):
         response = self.client.get("/clusters/1/articles")
         self.assertEqual(response.status_code, 200)
-        result = response.json()["result"]
+        body = response.json()
+        self.assertTrue(body["success"])
+        self.assertEqual(body["page"], 1)
+        self.assertEqual(body["page_size"], 10)
+        self.assertEqual(body["total"], 3)
+        result = body["result"]
         self.assertEqual([r["id"] for r in result], ["a3", "a5", "a6"])
         for row in result:
             self.assertEqual(row["cluster_id"], 1)
             self.assertEqual(row["cluster_name"], "Dungeons")
             self.assertNotIn("html_content", row)
 
+    def test_cluster_articles_pagination(self):
+        page1 = self.client.get("/clusters/1/articles", params={"page": 1, "page_size": 2}).json()
+        page2 = self.client.get("/clusters/1/articles", params={"page": 2, "page_size": 2}).json()
+        page3 = self.client.get("/clusters/1/articles", params={"page": 3, "page_size": 2}).json()
+
+        self.assertEqual([r["id"] for r in page1["result"]], ["a3", "a5"])
+        self.assertEqual([r["id"] for r in page2["result"]], ["a6"])
+        self.assertEqual(page3["result"], [])
+        for page in (page1, page2, page3):
+            self.assertEqual(page["total"], 3)
+            self.assertEqual(page["page_size"], 2)
+
+    def test_cluster_articles_page_size_capped_at_ten(self):
+        response = self.client.get("/clusters/1/articles", params={"page_size": 50})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["page_size"], 10)
+
+    def test_cluster_articles_validation_for_page_params(self):
+        for params in (
+            {"page": 0},
+            {"page": "abc"},
+            {"page_size": 0},
+            {"page_size": "abc"},
+        ):
+            with self.subTest(params=params):
+                response = self.client.get("/clusters/1/articles", params=params)
+                self.assertEqual(response.status_code, 422)
+
     def test_cluster_articles_unknown_cluster_returns_empty_list(self):
         response = self.client.get("/clusters/999/articles")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["result"], [])
+        body = response.json()
+        self.assertEqual(body["total"], 0)
+        self.assertEqual(body["result"], [])
 
     def test_cluster_articles_non_integer_cluster_id_returns_422(self):
         response = self.client.get("/clusters/not-an-int/articles")
