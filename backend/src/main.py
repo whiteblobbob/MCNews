@@ -50,6 +50,7 @@ async def search(
     q: str,
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1),
+    cluster_id: int | None = Query(None),
 ):
     page_size = min(page_size, 10)
     tokenized_query = bm25_model["analyzer"](q)
@@ -59,6 +60,19 @@ async def search(
         for i in np.argsort(scores)[::-1]
         if scores[i] > 0
     ]
+
+    if cluster_id is not None and order:
+        conn = get_db()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute(
+                    "SELECT id FROM articles WHERE cluster_id = %s",
+                    (cluster_id,),
+                )
+                allowed_ids = {row["id"] for row in cur.fetchall()}
+        finally:
+            conn.close()
+        order = [(doc_id, score) for doc_id, score in order if doc_id in allowed_ids]
 
     total = len(order)
     start = (page - 1) * page_size
@@ -95,6 +109,7 @@ async def search(
         "q": q,
         "page": page,
         "page_size": page_size,
+        "cluster_id": cluster_id,
         "total": total,
         "result": results,
     }

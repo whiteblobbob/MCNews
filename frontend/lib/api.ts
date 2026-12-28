@@ -153,12 +153,18 @@ export async function getLatestArticles(): Promise<CardArticle[]> {
   return data?.result?.map(toCard) ?? [];
 }
 
-export async function searchArticles(q: string, page = 1, pageSize = 10): Promise<SearchResult> {
+export async function searchArticles(
+  q: string,
+  page = 1,
+  pageSize = 10,
+  clusterId?: number | null,
+): Promise<SearchResult> {
   const params = new URLSearchParams({
     q,
     page: String(page),
     page_size: String(pageSize),
   });
+  if (clusterId != null) params.set("cluster_id", String(clusterId));
   const data = await getJson<SearchResponse>(`/search?${params.toString()}`);
   if (!data) return { total: 0, articles: [] };
   const start = (page - 1) * pageSize;

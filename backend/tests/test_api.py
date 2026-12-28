@@ -52,6 +52,14 @@ class FakeCursor:
             self.rows = [dict(c) for c in sorted(self.db.clusters, key=lambda c: c["id"])]
             return
 
+        if query.startswith("SELECT id FROM articles WHERE cluster_id = %s"):
+            self.rows = [
+                {"id": a["id"]}
+                for a in self.db.articles
+                if a["cluster_id"] == params[0]
+            ]
+            return
+
         if query.startswith("SELECT COUNT(*) AS total FROM articles"):
             articles = self.db.articles
             if "WHERE cluster_id = %s" in query:
@@ -459,6 +467,65 @@ class BackendApiTestCase(unittest.TestCase):
         body = response.json()
         self.assertEqual(body["total"], 1)
         self.assertEqual(body["result"], [])
+
+    def test_search_filter_by_cluster_id(self):
+        self.set_model(
+            ["a1", "a2", "a3", "a4", "a5", "a6"],
+            [0.5, 4.0, 1.5, 2.0, 2.5, 3.0],
+        )
+        response = self.client.get("/search", params={"q": "x", "cluster_id": 1})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["cluster_id"], 1)
+        self.assertEqual(body["total"], 3)
+        self.assertEqual([r["id"] for r in body["result"]], ["a6", "a5", "a3"])
+        self.assertEqual([r["score"] for r in body["result"]], [3.0, 2.5, 1.5])
+
+    def test_search_filter_by_cluster_id_with_pagination(self):
+        self.set_model(
+            ["a1", "a2", "a3", "a4", "a5", "a6"],
+            [0.5, 4.0, 1.5, 2.0, 5.0, 3.0],
+        )
+        page1 = self.client.get(
+            "/search",
+            params={"q": "x", "cluster_id": 1, "page": 1, "page_size": 2},
+        ).json()
+        page2 = self.client.get(
+            "/search",
+            params={"q": "x", "cluster_id": 1, "page": 2, "page_size": 2},
+        ).json()
+
+        self.assertEqual([r["id"] for r in page1["result"]], ["a5", "a6"])
+        self.assertEqual([r["id"] for r in page2["result"]], ["a3"])
+        for page in (page1, page2):
+            self.assertEqual(page["total"], 3)
+            self.assertEqual(page["page_size"], 2)
+
+    def test_search_filter_by_unknown_cluster_returns_empty(self):
+        self.set_model(["a1", "a2"], [3.0, 1.0])
+        response = self.client.get("/search", params={"q": "x", "cluster_id": 999})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["total"], 0)
+        self.assertEqual(body["result"], [])
+
+    def test_search_filter_with_no_positive_scores(self):
+        self.set_model(["a1", "a2"], [0.0, 0.0])
+        body = self.client.get("/search", params={"q": "x", "cluster_id": 0}).json()
+        self.assertEqual(body["total"], 0)
+        self.assertEqual(body["result"], [])
+
+    def test_search_filter_invalid_cluster_id_returns_422(self):
+        for invalid in ("abc", "1.5", ""):
+            with self.subTest(invalid=invalid):
+                response = self.client.get("/search", params={"q": "x", "cluster_id": invalid})
+                self.assertEqual(response.status_code, 422)
+
+    def test_search_without_filter_has_null_cluster_id(self):
+        self.set_model(["a1"], [2.0])
+        body = self.client.get("/search", params={"q": "x"}).json()
+        self.assertIsNone(body["cluster_id"])
+        self.assertEqual(len(body["result"]), 1)
 
     def test_method_not_allowed_returns_405(self):
         self.assertEqual(self.client.post("/").status_code, 405)
