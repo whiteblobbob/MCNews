@@ -1,6 +1,6 @@
-# MineSearch Frontend
+# Frontend MineSearch
 
-Next.js frontend for MCNews (MineSearch), an Information Retrieval news search engine for Minecraft news. The app provides the user-facing end-to-end prototype: search, browse latest articles, filter news by cluster, and read article details.
+Frontend Next.js untuk MCNews (MineSearch), mesin pencari berita Information Retrieval untuk berita Minecraft. Aplikasi ini menyediakan prototipe end-to-end untuk pengguna: mencari, menjelajahi artikel terbaru, menyaring berita berdasarkan cluster, dan membaca detail artikel.
 
 ## Tech stack
 
@@ -8,74 +8,74 @@ Next.js frontend for MCNews (MineSearch), an Information Retrieval news search e
 - React 19
 - TypeScript
 - Tailwind CSS v4
-- Server Components for data fetching from the FastAPI backend
+- Server Components untuk mengambil data dari backend FastAPI
 
-## Requirements covered
+## Kebutuhan yang dipenuhi
 
-- End-to-end search flow: query → FastAPI BM25 ranking → result list.
-- News browsing with cluster filtering.
-- Article detail view rendered from backend article data.
-- Responsive landing page with hero search bar and newest updates carousel.
-- Server-side API integration with configurable backend URL.
+- Alur pencarian end-to-end: query → peringkat BM25 FastAPI → daftar hasil.
+- Penjelajahan berita dengan penyaringan cluster.
+- Tampilan detail artikel yang dirender dari data artikel backend.
+- Halaman landing responsif dengan bilah pencarian hero dan carousel pembaruan terbaru.
+- Integrasi API sisi server dengan URL backend yang dapat dikonfigurasi.
 
-## Pages and routes
+## Halaman dan route
 
-| Route | Description |
+| Route | Deskripsi |
 |---|---|
-| `/` | Home page with hero search form and the 5 newest articles in a carousel. |
-| `/search?q=...` | Search results page; calls the backend `/search` endpoint with `page=1`, `page_size=10` and shows total results, cluster tag, date, title, and excerpt. |
-| `/news` | News index with cluster filter chips; fetches `/clusters` and `/clusters/{id}/articles`, merges results, and sorts newest first. |
-| `/news?cluster=...` | Same news grid filtered to a selected cluster (or `Others` for unnamed clusters). |
-| `/article/[id]` | Article detail page; fetches `/articles/{id}`, cleans HTML content, displays title, lead, thumbnail, metadata, and reading time, and returns a 404 for unknown articles. |
+| `/` | Halaman beranda dengan form pencarian hero dan 5 artikel terbaru dalam carousel. |
+| `/search?q=...` | Halaman hasil pencarian; memanggil endpoint backend `/search` dengan `page=1`, `page_size=10` dan menampilkan total hasil, tag cluster, tanggal, judul, dan excerpt. |
+| `/news` | Indeks berita dengan chip filter cluster; mengambil `/clusters` dan `/clusters/{id}/articles`, menggabungkan hasil, dan mengurutkan dari yang terbaru. |
+| `/news?cluster=...` | Grid berita yang sama tetapi disaring ke cluster terpilih (atau `Others` untuk cluster tanpa nama). |
+| `/article/[id]` | Halaman detail artikel; mengambil `/articles/{id}`, membersihkan konten HTML, menampilkan judul, lead, thumbnail, metadata, dan waktu baca, serta mengembalikan 404 untuk artikel yang tidak dikenal. |
 
-## Project structure
+## Struktur proyek
 
 ```text
 frontend/
 ├── app/
-│   ├── layout.tsx             # Root layout and metadata
-│   ├── globals.css            # Global styles / design system
-│   ├── page.tsx               # Home page
-│   ├── search/page.tsx        # Search results
-│   ├── news/page.tsx          # News list + cluster filter
-│   └── article/[id]/page.tsx  # Article detail
+│   ├── layout.tsx             # Layout root dan metadata
+│   ├── globals.css            # Gaya global / design system
+│   ├── page.tsx               # Halaman beranda
+│   ├── search/page.tsx        # Hasil pencarian
+│   ├── news/page.tsx          # Daftar berita + filter cluster
+│   └── article/[id]/page.tsx  # Detail artikel
 ├── components/
-│   ├── Navbar.tsx             # Top navigation
-│   ├── SearchResultCard.tsx   # Search result row/card
-│   ├── NewsCard.tsx           # News grid card
-│   ├── HomeCarousel.tsx       # Newest updates carousel
+│   ├── Navbar.tsx             # Navigasi atas
+│   ├── SearchResultCard.tsx   # Baris/kartu hasil pencarian
+│   ├── NewsCard.tsx           # Kartu grid berita
+│   ├── HomeCarousel.tsx       # Carousel pembaruan terbaru
 │   ├── BackButton.tsx
-│   └── Tag.tsx                # Cluster tag
+│   └── Tag.tsx                # Tag cluster
 └── lib/
-    ├── api.ts                 # Backend client + response mapping
-    ├── types.ts               # Shared frontend types
-    └── placeholders.ts        # Fallback author/lead text
+    ├── api.ts                 # Klien backend + pemetaan respons
+    ├── types.ts               # Tipe frontend bersama
+    └── placeholders.ts        # Teks fallback author/lead
 ```
 
-## Backend integration
+## Integrasi backend
 
-The frontend calls these backend endpoints from `lib/api.ts`:
+Frontend memanggil endpoint backend berikut dari `lib/api.ts`:
 
-| Frontend function | Backend endpoint | Used by |
+| Fungsi frontend | Endpoint backend | Digunakan oleh |
 |---|---|---|
-| `getLatestArticles()` | `GET /` | Home carousel |
-| `searchArticles(q, page, pageSize)` | `GET /search?q=&page=&page_size=` | Search page |
-| `getClusters()` | `GET /clusters` | News page filters |
-| `getClusterArticles(ids)` | `GET /clusters/{id}/articles` | News page cards |
-| `getArticle(id)` | `GET /articles/{id}` | Article detail page |
+| `getLatestArticles()` | `GET /` | Carousel beranda |
+| `searchArticles(q, page, pageSize)` | `GET /search?q=&page=&page_size=` | Halaman pencarian |
+| `getClusters()` | `GET /clusters` | Filter halaman berita |
+| `getClusterArticles(ids)` | `GET /clusters/{id}/articles` | Kartu halaman berita |
+| `getArticle(id)` | `GET /articles/{id}` | Halaman detail artikel |
 
-Configuration:
+Konfigurasi:
 
-- `API_URL` — backend base URL read on the server, defaulting to `http://localhost:8000`.
-- Create `frontend/.env.local` when the backend is not on the default URL:
+- `API_URL` — URL dasar backend yang dibaca di sisi server, default ke `http://localhost:8000`.
+- Buat `frontend/.env.local` jika backend tidak berada di URL default:
 
 ```env
 API_URL=http://localhost:8000
 ```
 
-## Installation and running
+## Instalasi dan menjalankan
 
-Prerequisites: Node.js, npm, and a running backend (see `../backend/README.md`).
+Prasyarat: Node.js, npm, dan backend yang sedang berjalan (lihat `../backend/README.md`).
 
 ```bash
 cd frontend
@@ -83,28 +83,28 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`.
+Buka `http://localhost:3000`.
 
-### Scripts
+### Skrip
 
-| Command | Purpose |
+| Perintah | Fungsi |
 |---|---|
-| `npm run dev` | Start the Next.js development server |
-| `npm run build` | Create a production build |
-| `npm start` | Serve the production build |
+| `npm run dev` | Menjalankan server pengembangan Next.js |
+| `npm run build` | Membuat build produksi |
+| `npm start` | Menyajikan build produksi |
 
-## User/demo flow
+## Alur pengguna/demo
 
-1. Open `/` and search for a Minecraft query (for example `deep freeze` or `nintendo switch 2 minecraft`).
-2. View ranked results on `/search`.
-3. Open `/news` and filter articles by cluster.
-4. Select an article to view its detail page and estimated reading time.
-5. Article content, thumbnails, and cluster tags are fetched live from the FastAPI backend.
+1. Buka `/` dan cari query Minecraft (misalnya `deep freeze` atau `nintendo switch 2 minecraft`).
+2. Lihat hasil berperingkat di `/search`.
+3. Buka `/news` dan saring artikel berdasarkan cluster.
+4. Pilih artikel untuk melihat halaman detail dan perkiraan waktu baca.
+5. Konten artikel, thumbnail, dan tag cluster diambil secara live dari backend FastAPI.
 
-## Current limitations
+## Keterbatasan saat ini
 
-- Search result scores are returned by the backend but not displayed; `toCard` discards `score`.
-- Only page 1 is fetched and there are no pagination controls yet.
-- No model selector or dataset/model information display; the backend serves BM25 only.
-- Empty searches show “No results found.” instead of a dedicated empty-query message.
-- No automated frontend tests yet.
+- Skor hasil pencarian dikembalikan backend tetapi tidak ditampilkan; `toCard` membuang `score`.
+- Hanya halaman 1 yang diambil dan belum ada kontrol paginasi.
+- Tidak ada pemilih model atau informasi dataset/model; backend hanya melayani BM25.
+- Pencarian kosong menampilkan “No results found.” alih-alih pesan khusus untuk query kosong.
+- Belum ada pengujian otomatis frontend.

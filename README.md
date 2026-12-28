@@ -1,79 +1,79 @@
 # MCNews — MineSearch
 
-MineSearch is an Information Retrieval news search engine for Minecraft news. It stores news articles in PostgreSQL, ranks them with classical IR models, and exposes the results through a Next.js frontend and a FastAPI backend.
+MineSearch adalah mesin pencari berita Information Retrieval untuk berita Minecraft. Aplikasi ini menyimpan artikel berita di PostgreSQL, memberi peringkat menggunakan model IR klasik, dan menampilkan hasilnya melalui frontend Next.js serta backend FastAPI.
 
-This repository is the implementation deliverable for the Information Retrieval project requirements: a dataset of 500+ documents, two retrieval models (BM25 baseline and TF-IDF cosine-similarity comparison), a query set with relevance judgments, P@k/R@k evaluation, and an end-to-end search prototype.
+Repositori ini merupakan hasil implementasi untuk kebutuhan proyek Information Retrieval: dataset berisi 500+ dokumen, dua model retrieval (baseline BM25 dan pembanding TF-IDF cosine-similarity), kumpulan query beserta penilaian relevansi, evaluasi P@k/R@k, dan prototipe pencarian end-to-end.
 
-## Features
+## Fitur
 
-- Full-text news search over 503 Minecraft news articles.
-- Two offline retrieval models:
-  - **BM25 Okapi** — default model served by the backend search API.
-  - **TF-IDF + cosine similarity** — comparison model exported and evaluated offline.
-- Ground-truth evaluation notebook with 5 queries and relevant article slugs, reporting P@k, R@k, MAP, and nDCG@k for both models at `k = 1, 3, 5, 10`.
-- Topic clustering of articles with K-Means (TF-IDF features).
-- News browsing and cluster filtering.
-- Article detail pages with parsed HTML content and estimated reading time.
+- Pencarian berita full-text pada 503 artikel berita Minecraft.
+- Dua model retrieval offline:
+  - **BM25 Okapi** — model default yang digunakan oleh API pencarian backend.
+  - **TF-IDF + cosine similarity** — model pembanding yang diekspor dan dievaluasi secara offline.
+- Notebook evaluasi ground-truth dengan 5 query dan slug artikel relevan, melaporkan P@k, R@k, MAP, dan nDCG@k untuk kedua model pada `k = 1, 3, 5, 10`.
+- Pengelompokan topik artikel dengan K-Means (fitur TF-IDF).
+- Penjelajahan berita dan penyaringan berdasarkan cluster.
+- Halaman detail artikel dengan konten HTML yang telah diparsing dan perkiraan waktu baca.
 
-## Architecture
+## Arsitektur
 
 ```text
 PostgreSQL (articles, clusters)
         |
-        +--> backend/notebooks/  -> build BM25, TF-IDF, and clustering artifacts
+        +--> backend/notebooks/  -> membangun artefak BM25, TF-IDF, dan clustering
         |
-        +--> FastAPI backend    -> BM25 search, latest articles, clusters, article detail
+        +--> Backend FastAPI     -> pencarian BM25, artikel terbaru, cluster, detail artikel
                     |
                     v
-          Next.js frontend      -> Home, Search Results, News, Article Detail
+          Frontend Next.js      -> Beranda, Hasil Pencarian, Berita, Detail Artikel
 ```
 
-## Main system flow
+## Alur utama sistem
 
-The system moves from raw news collection to a live search application in these stages:
+Sistem bergerak dari pengumpulan berita mentah hingga aplikasi pencarian yang berjalan melalui tahapan berikut:
 
-1. **Scraping / collecting articles**  
-   Minecraft news pages are scraped into article records: slug `id`, URL, thumbnail, title, subheadline, plain-text `content` (used for retrieval), `html_content` (used for article detail), and `created_at`. In the current repository `backend/notebooks/scraper.ipynb` is still an empty placeholder; the existing 503 articles were already loaded into the database. A working scraper should insert new rows into PostgreSQL `articles`.
+1. **Scraping / pengumpulan artikel**
+   Halaman berita Minecraft di-scrape menjadi record artikel: slug `id`, URL, thumbnail, title, subheadline, `content` teks biasa (digunakan untuk retrieval), `html_content` (digunakan untuk detail artikel), dan `created_at`. Di repositori saat ini, `backend/notebooks/scraper.ipynb` masih berupa placeholder kosong; 503 artikel yang ada sudah dimuat ke database sebelumnya. Scraper yang berfungsi seharusnya memasukkan baris baru ke tabel PostgreSQL `articles`.
 
-2. **Database preparation**  
-   PostgreSQL must contain the `articles` and `clusters` tables. Database connection settings are placed in `backend/.env` (`DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`). Schema migration/seed scripts are not yet automated in the repository.
+2. **Persiapan database**
+   PostgreSQL harus memiliki tabel `articles` dan `clusters`. Pengaturan koneksi database diletakkan di `backend/.env` (`DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`). Skrip migrasi skema/seed belum diotomatisasi di repositori.
 
-3. **Clustering and index/model building**  
-   With articles in the database, run the notebooks from `backend/notebooks/`:
-   - `clustering.ipynb` reads article content, builds TF-IDF features, runs K-Means, inserts clusters into `clusters`, and updates `articles.cluster_id`.
-   - `bm25.ipynb` reads `id, content` from `articles`, tokenizes with the TF-IDF analyzer, builds `BM25Okapi`, and exports `backend/models/bm25_model.joblib`.
-   - `tfidf.ipynb` builds the TF-IDF matrix and exports `backend/models/tfidf_model.joblib` for cosine-similarity evaluation.
-   
-   Re-run these notebooks whenever the article dataset changes.
+3. **Clustering dan pembangunan indeks/model**
+   Setelah artikel tersedia di database, jalankan notebook dari `backend/notebooks/`:
+   - `clustering.ipynb` membaca konten artikel, membangun fitur TF-IDF, menjalankan K-Means, memasukkan cluster ke tabel `clusters`, dan memperbarui `articles.cluster_id`.
+   - `bm25.ipynb` membaca `id, content` dari `articles`, melakukan tokenisasi dengan analyzer TF-IDF, membangun `BM25Okapi`, dan mengekspor `backend/models/bm25_model.joblib`.
+   - `tfidf.ipynb` membangun matriks TF-IDF dan mengekspor `backend/models/tfidf_model.joblib` untuk evaluasi cosine-similarity.
 
-4. **Offline evaluation**  
-   Run `backend/tests/metric_evaluation.ipynb` from `backend/tests/`. It loads both exported models, ranks documents for the query set, and reports P@k, R@k, MAP, and nDCG@k for BM25 and TF-IDF.
+   Jalankan ulang notebook-notebook tersebut setiap kali dataset artikel berubah.
 
-5. **Backend goes live**  
-   Start FastAPI from `backend/` with `uvicorn src.main:app --reload`. On startup `src/main.py` loads `models/bm25_model.joblib`; PostgreSQL connections are opened per request. The API serves `/search`, latest articles, clusters, and article detail on `http://localhost:8000`:
-   - `GET /search?q=...` tokenizes the query with the stored analyzer, scores all documents with BM25, filters out zero scores, sorts descending, applies `page`/`page_size`, fetches matching article rows from PostgreSQL, and returns JSON with `score`.
-   - Other endpoints read latest articles, cluster lists/cluster articles, or article HTML directly from PostgreSQL.
+4. **Evaluasi offline**
+   Jalankan `backend/tests/metric_evaluation.ipynb` dari `backend/tests/`. Notebook ini memuat kedua model yang diekspor, memberi peringkat dokumen untuk kumpulan query, dan melaporkan P@k, R@k, MAP, dan nDCG@k untuk BM25 dan TF-IDF.
 
-6. **Frontend goes live**  
-   Start Next.js from `frontend/` with `npm run dev`. Next.js server components call the backend using `API_URL` (default `http://localhost:8000`). The app is available at `http://localhost:3000`:
-   - `/` shows the search bar and newest articles.
-   - Submitting a query navigates to `/search?q=...`, which calls the backend `/search` endpoint and renders ranked results.
-   - `/news` calls `/clusters` and `/clusters/{id}/articles` for cluster filtering.
-   - `/article/{id}` calls `/articles/{id}` and renders the article detail page.
+5. **Backend dijalankan**
+   Jalankan FastAPI dari `backend/` dengan `uvicorn src.main:app --reload`. Saat startup, `src/main.py` memuat `models/bm25_model.joblib`; koneksi PostgreSQL dibuka per request. API melayani `/search`, artikel terbaru, cluster, dan detail artikel di `http://localhost:8000`:
+   - `GET /search?q=...` melakukan tokenisasi query dengan analyzer tersimpan, menilai semua dokumen dengan BM25, menyaring skor nol, mengurutkan menurun, menerapkan `page`/`page_size`, mengambil baris artikel yang cocok dari PostgreSQL, dan mengembalikan JSON dengan `score`.
+   - Endpoint lainnya membaca artikel terbaru, daftar cluster/artikel per cluster, atau HTML artikel langsung dari PostgreSQL.
 
-In short: **scrape articles → store in PostgreSQL → cluster + build/export models → evaluate models → run FastAPI → run Next.js frontend → user searches and reads ranked articles live.**
+6. **Frontend dijalankan**
+   Jalankan Next.js dari `frontend/` dengan `npm run dev`. Komponen server Next.js memanggil backend menggunakan `API_URL` (default `http://localhost:8000`). Aplikasi tersedia di `http://localhost:3000`:
+   - `/` menampilkan bilah pencarian dan artikel terbaru.
+   - Mengirim query akan menavigasi ke `/search?q=...`, yang memanggil endpoint backend `/search` dan menampilkan hasil berperingkat.
+   - `/news` memanggil `/clusters` dan `/clusters/{id}/articles` untuk penyaringan cluster.
+   - `/article/{id}` memanggil `/articles/{id}` dan menampilkan halaman detail artikel.
+
+Singkatnya: **scrape artikel → simpan di PostgreSQL → clustering + bangun/ekspor model → evaluasi model → jalankan FastAPI → jalankan frontend Next.js → pengguna mencari dan membaca artikel berperingkat secara live.**
 
 ### Tech stack
 
-| Layer | Technology |
+| Lapisan | Teknologi |
 |---|---|
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4 |
 | Backend | FastAPI, Uvicorn, psycopg2 |
 | Retrieval / ML | rank-bm25, scikit-learn, joblib, NumPy |
 | Database | PostgreSQL |
-| Notebooks | Jupyter / IPython |
+| Notebook | Jupyter / IPython |
 
-## Repository structure
+## Struktur repositori
 
 ```text
 MCNews/
@@ -82,58 +82,58 @@ MCNews/
 │   ├── README.md
 │   ├── config.yaml
 │   ├── requirements.txt
-│   ├── .env                       # local DB credentials (ignored by git)
+│   ├── .env                       # kredensial DB lokal (diabaikan git)
 │   ├── src/
-│   │   └── main.py                # FastAPI application
+│   │   └── main.py                # aplikasi FastAPI
 │   ├── models/
-│   │   ├── bm25_model.joblib      # serving model
-│   │   └── tfidf_model.joblib     # comparison model
+│   │   ├── bm25_model.joblib      # model yang digunakan untuk serving
+│   │   └── tfidf_model.joblib     # model pembanding
 │   ├── notebooks/
-│   │   ├── bm25.ipynb             # build + export BM25 model
-│   │   ├── tfidf.ipynb            # build + export TF-IDF/cosine model
-│   │   ├── clustering.ipynb       # K-Means article clustering
-│   │   └── scraper.ipynb          # placeholder (not implemented)
+│   │   ├── bm25.ipynb             # membangun + mengekspor model BM25
+│   │   ├── tfidf.ipynb            # membangun + mengekspor model TF-IDF/cosine
+│   │   ├── clustering.ipynb       # clustering artikel K-Means
+│   │   └── scraper.ipynb          # placeholder (belum diimplementasikan)
 │   └── tests/
-│       └── metric_evaluation.ipynb # P@k / R@k evaluation for both models
+│       └── metric_evaluation.ipynb # evaluasi P@k / R@k untuk kedua model
 └── frontend/
     ├── README.md
     ├── app/
-    │   ├── page.tsx               # home + newest updates
-    │   ├── search/page.tsx        # search results
-    │   ├── news/page.tsx          # all news + cluster filter
-    │   └── article/[id]/page.tsx  # article detail
+    │   ├── page.tsx               # beranda + pembaruan terbaru
+    │   ├── search/page.tsx        # hasil pencarian
+    │   ├── news/page.tsx          # semua berita + filter cluster
+    │   └── article/[id]/page.tsx  # detail artikel
     ├── components/
     └── lib/
-        ├── api.ts                 # backend client
+        ├── api.ts                 # klien backend
         └── types.ts
 ```
 
-## Dataset and models
+## Dataset dan model
 
-- **Documents:** 503 articles stored in PostgreSQL (`articles` table), keyed by slug-style `id`.
-- **Document text:** article `content`, used by both retrieval models.
-- **BM25 model:** `TfidfVectorizer(stop_words="english").build_analyzer()` tokenizes documents; `BM25Okapi` scores them. Saved as `{"model", "indexes", "analyzer"}` in `backend/models/bm25_model.joblib`.
-- **TF-IDF model:** `TfidfVectorizer(stop_words="english")` fitted on article content. Saved as `{"vectorizer", "matrix", "indexes"}` in `backend/models/tfidf_model.joblib`; ranking uses `cosine_similarity`.
-- **Clusters:** K-Means on TF-IDF features, written back to `articles.cluster_id` and `clusters` by `clustering.ipynb`.
+- **Dokumen:** 503 artikel yang disimpan di PostgreSQL (tabel `articles`), dengan `id` bergaya slug sebagai kunci.
+- **Teks dokumen:** `content` artikel, digunakan oleh kedua model retrieval.
+- **Model BM25:** `TfidfVectorizer(stop_words="english").build_analyzer()` melakukan tokenisasi dokumen; `BM25Okapi` menilai skor. Disimpan sebagai `{"model", "indexes", "analyzer"}` di `backend/models/bm25_model.joblib`.
+- **Model TF-IDF:** `TfidfVectorizer(stop_words="english")` dilatih pada konten artikel. Disimpan sebagai `{"vectorizer", "matrix", "indexes"}` di `backend/models/tfidf_model.joblib`; peringkat menggunakan `cosine_similarity`.
+- **Cluster:** K-Means pada fitur TF-IDF, ditulis kembali ke `articles.cluster_id` dan `clusters` oleh `clustering.ipynb`.
 
-Dataset preparation and database migration are not yet automated in the repository: the `scraper.ipynb` notebook is currently empty, and the application expects the `articles` and `clusters` tables to already exist in the configured PostgreSQL database. Re-run the model notebooks from `backend/notebooks/` whenever the article data changes.
+Persiapan dataset dan migrasi database belum diotomatisasi di repositori: notebook `scraper.ipynb` saat ini kosong, dan aplikasi mengharapkan tabel `articles` serta `clusters` sudah ada di database PostgreSQL yang dikonfigurasi. Jalankan ulang notebook model dari `backend/notebooks/` setiap kali data artikel berubah.
 
-## Evaluation
+## Evaluasi
 
-`backend/tests/metric_evaluation.ipynb` evaluates both models on the same 5 queries and ground-truth relevance sets:
+`backend/tests/metric_evaluation.ipynb` mengevaluasi kedua model pada 5 query yang sama dan kumpulan relevansi ground-truth:
 
-- Metrics: **Precision@k**, **Recall@k**, **MAP**, and **nDCG@k**.
-- Cutoffs: `k = 1, 3, 5, 10`.
-- Output: per-query P@k, R@k, nDCG@k, and AP values for each model, plus average per-model metrics including MAP.
+- Metrik: **Precision@k**, **Recall@k**, **MAP**, dan **nDCG@k**.
+- Batas k: `k = 1, 3, 5, 10`.
+- Output: nilai P@k, R@k, nDCG@k, dan AP per query untuk setiap model, plus rata-rata metrik per model termasuk MAP.
 
-Open the notebook from `backend/tests/` and run all cells (the relative model paths `../models/...` require that working directory).
+Buka notebook dari `backend/tests/` dan jalankan semua sel (path model relatif `../models/...` membutuhkan direktori kerja tersebut).
 
-## Setup and running
+## Instalasi dan menjalankan
 
-### Prerequisites
+### Prasyarat
 
-- Python 3 + `backend/.venv` or a virtual environment
-- PostgreSQL database containing the `articles` and `clusters` tables
+- Python 3 + `backend/.venv` atau virtual environment
+- Database PostgreSQL yang berisi tabel `articles` dan `clusters`
 - Node.js + npm
 
 ### 1. Backend
@@ -145,7 +145,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Create `backend/.env` (do not commit it):
+Buat `backend/.env` (jangan di-commit):
 
 ```env
 DB_HOST=localhost
@@ -154,14 +154,14 @@ DB_USER=postgres
 DB_PASSWORD=postgres
 ```
 
-Run the API from the `backend/` directory so model paths resolve correctly:
+Jalankan API dari direktori `backend/` agar path model dapat ditemukan dengan benar:
 
 ```bash
 cd backend
 uvicorn src.main:app --reload
 ```
 
-The API is available at `http://localhost:8000`. See `backend/README.md` for endpoint details.
+API tersedia di `http://localhost:8000`. Lihat `backend/README.md` untuk detail endpoint.
 
 ### 2. Frontend
 
@@ -171,30 +171,30 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. The frontend defaults to calling the backend at `http://localhost:8000`; set `API_URL` in `frontend/.env.local` if the backend is elsewhere. See `frontend/README.md` for route and UI details.
+Buka `http://localhost:3000`. Frontend secara default memanggil backend di `http://localhost:8000`; atur `API_URL` di `frontend/.env.local` jika backend berada di tempat lain. Lihat `frontend/README.md` untuk detail route dan UI.
 
-## API summary
+## Ringkasan API
 
-| Method | Endpoint | Purpose |
+| Metode | Endpoint | Fungsi |
 |---|---|---|
-| `GET` | `/` | Latest 5 articles |
-| `GET` | `/search?q=&page=&page_size=` | BM25-ranked article search (max page size 10) |
-| `GET` | `/articles/{id}` | Full article detail with HTML content |
-| `GET` | `/clusters` | List clusters |
-| `GET` | `/clusters/{cluster_id}/articles` | Articles in a cluster |
+| `GET` | `/` | 5 artikel terbaru |
+| `GET` | `/search?q=&page=&page_size=` | Pencarian artikel berperingkat BM25 (ukuran halaman maksimal 10) |
+| `GET` | `/articles/{id}` | Detail artikel lengkap dengan konten HTML |
+| `GET` | `/clusters` | Daftar cluster |
+| `GET` | `/clusters/{cluster_id}/articles` | Artikel dalam sebuah cluster |
 
-## Demo flow
+## Alur demo
 
-1. Start the backend and frontend.
-2. Use the home search bar with a query such as `deep freeze`, `nintendo switch 2 minecraft`, or `marketplace sale 2026`.
-3. Inspect ranked results on `/search`.
-4. Browse `/news` and filter by cluster.
-5. Open an article to view its detail page.
-6. Run `backend/tests/metric_evaluation.ipynb` to reproduce the P@k/R@k/MAP/nDCG@k comparison.
+1. Jalankan backend dan frontend.
+2. Gunakan bilah pencarian di beranda dengan query seperti `deep freeze`, `nintendo switch 2 minecraft`, atau `marketplace sale 2026`.
+3. Periksa hasil berperingkat di `/search`.
+4. Jelajahi `/news` dan saring berdasarkan cluster.
+5. Buka artikel untuk melihat halaman detailnya.
+6. Jalankan `backend/tests/metric_evaluation.ipynb` untuk mereproduksi perbandingan P@k/R@k/MAP/nDCG@k.
 
-## Current limitations
+## Keterbatasan saat ini
 
-- The search API serves **BM25 only**; TF-IDF/cosine is not selectable from the API or UI yet.
-- Search results do not show relevance scores in the UI, and the frontend only displays the first result page.
-- There is no automated pytest/API test suite yet beyond the notebook evaluation.
-- Scraping, schema migration, and dataset snapshot export still need to be implemented for fully one-command reproducibility.
+- API pencarian hanya melayani **BM25**; TF-IDF/cosine belum dapat dipilih dari API maupun UI.
+- Hasil pencarian tidak menampilkan skor relevansi di UI, dan frontend hanya menampilkan halaman hasil pertama.
+- Belum ada suite pengujian otomatis pytest/API selain evaluasi notebook.
+- Scraping, migrasi skema, dan ekspor snapshot dataset masih perlu diimplementasikan untuk reproduktibilitas satu perintah.
